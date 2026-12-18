@@ -6,6 +6,7 @@ import {
   upsertNeighborhood,
 } from '@/src/lib/firestoreService';
 import { formatBRL } from '@/src/lib/format';
+import { isJsonResponse } from '@/src/lib/localStoreFallback';
 import type { Neighborhood, PaymentMethod, StoreSettings } from '@/src/types/store';
 
 interface AdminSettingsProps {
@@ -159,7 +160,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({
         },
         body: JSON.stringify({ filename: file.name, dataUrl }),
       });
-      if (!res.ok) throw new Error('Upload failed');
+      if (!res.ok || !isJsonResponse(res)) throw new Error('Upload failed');
       const data = (await res.json()) as { url: string };
       setForm((prev) => ({ ...prev, [field]: data.url }));
       onNotify('Imagem carregada!', 'Clique em Salvar Configurações para aplicar.', 'success');

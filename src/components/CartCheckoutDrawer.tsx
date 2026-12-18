@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { buildWhatsAppOrderLink, formatBRL } from '@/src/lib/format';
 import { createOrderInFirestore } from '@/src/lib/firestoreService';
+import { prependLocalAdminOrder } from '@/src/lib/localStoreFallback';
 import type {
   CartItem,
   Neighborhood,
@@ -136,6 +137,8 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
         notes: orderNotes.trim(),
         status: 'pending',
       });
+
+      prependLocalAdminOrder(created);
 
       fetch('/api/orders/mirror', {
         method: 'POST',

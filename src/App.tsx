@@ -25,6 +25,7 @@ import {
   fetchPublicProducts,
   fetchStoreSettings,
 } from '@/src/lib/firestoreService';
+import { isJsonResponse, readLocalStoreOverrides } from '@/src/lib/localStoreFallback';
 import { formatBRL } from '@/src/lib/format';
 import type {
   CartItem,
@@ -52,7 +53,8 @@ export default function App() {
   // Firebase Auth state
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [isFirebaseAdmin, setIsFirebaseAdmin] = useState(false);
+  const [isFirebasePanelAllowed, setIsFirebasePanelAllowed] = useState(false);
+  const [isFirebaseFirestoreAdmin, setIsFirebaseFirestoreAdmin] = useState(false);
 
   // In-memory server-verified Bearer token (never persisted in localStorage/sessionStorage)
   const [serverAdminToken, setServerAdminToken] = useState<string | null>(null);
@@ -124,7 +126,7 @@ export default function App() {
         fetchPublicProducts(),
         fetchPublicNeighborhoods(),
         fetch('/api/storefront')
-          .then((r) => (r.ok ? r.json() : null))
+          .then((r) => (r.ok && isJsonResponse(r) ? r.json() : null))
           .catch(() => null),
       ]);
 
@@ -134,21 +136,23 @@ export default function App() {
         neighborhoods?: Neighborhood[] | null;
       } | null;
 
+      const localOverrides = readLocalStoreOverrides();
+
       setDbInitialized(settingsRes.existsInDb);
       setSettings(
         settingsRes.existsInDb
           ? settingsRes.settings
-          : serverState?.settings || settingsRes.settings
+          : serverState?.settings || localOverrides.settings || settingsRes.settings
       );
       setProducts(
         productsRes.fromDb
           ? productsRes.products
-          : serverState?.products || productsRes.products
+          : serverState?.products || localOverrides.products || productsRes.products
       );
       setNeighborhoods(
         neighborhoodsRes.fromDb
           ? neighborhoodsRes.neighborhoods
-          : serverState?.neighborhoods || neighborhoodsRes.neighborhoods
+          : serverState?.neighborhoods || localOverrides.neighborhoods || neighborhoodsRes.neighborhoods
       );
     } finally {
       setLoadingMenu(false);
@@ -163,18 +167,24 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
-      if (currentUser && currentUser.emailVerified) {
-        const adminStatus = await checkIsAdminUser(currentUser.uid, currentUser.email);
-        setIsFirebaseAdmin(adminStatus);
+      if (currentUser) {
+        const status = await checkIsAdminUser(
+          currentUser.uid,
+          currentUser.email,
+          currentUser.emailVerified
+        );
+        setIsFirebasePanelAllowed(status.isPanelAllowed);
+        setIsFirebaseFirestoreAdmin(status.hasFirestoreAccess);
       } else {
-        setIsFirebaseAdmin(false);
+        setIsFirebasePanelAllowed(false);
+        setIsFirebaseFirestoreAdmin(false);
       }
       setAuthReady(true);
     });
     return unsubscribe;
   }, []);
 
-  const isAnyAdmin = isFirebaseAdmin || Boolean(serverAdminToken);
+  const isAnyAdmin = isFirebasePanelAllowed || Boolean(serverAdminToken);
   const activeAdminEmail = serverAdminEmail || user?.email || null;
 
   const crusts = useMemo(
@@ -268,7 +278,7 @@ export default function App() {
           <AdminGate
             userEmail={user?.email ?? null}
             isAuthenticated={Boolean(user)}
-            isAdmin={isFirebaseAdmin}
+            isAdmin={isFirebasePanelAllowed}
             authLoading={!authReady}
             onServerLogin={(token, email) => {
               setServerAdminToken(token);
@@ -279,13 +289,16 @@ export default function App() {
         ) : (
           <AdminPanel
             userEmail={activeAdminEmail}
-            hasFirebaseAdmin={isFirebaseAdmin}
+            firebaseUid={user?.uid ?? null}
+            hasFirebaseAdmin={isFirebaseFirestoreAdmin}
             serverAdminToken={serverAdminToken}
             settings={settings}
             productsFallback={products}
             neighborhoodsFallback={neighborhoods}
             dbInitialized={dbInitialized}
-            onSettingsUpdated={(next) => setSettings(next)}
+            onSettingsUpdated={(next) => {
+              setSettings(next);
+            }}
             onCatalogSynced={loadStorefront}
             onServerLogout={() => {
               setServerAdminToken(null);

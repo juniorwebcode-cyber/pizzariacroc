@@ -16,11 +16,18 @@ import {
 } from '@/src/data/seedData';
 import { auth } from '@/src/lib/firebase';
 import {
+  authorizeAdminUid,
   fetchAllNeighborhoodsAdmin,
   fetchAllProductsAdmin,
   fetchOrdersAdmin,
   syncDefaultCatalogToFirestore,
 } from '@/src/lib/firestoreService';
+import {
+  isJsonResponse,
+  readLocalAdminOrders,
+  readLocalStoreOverrides,
+  writeLocalStoreOverrides,
+} from '@/src/lib/localStoreFallback';
 import type {
   Neighborhood,
   Order,
@@ -35,6 +42,7 @@ import { AdminSettings } from './AdminSettings';
 
 interface AdminPanelProps {
   userEmail: string | null;
+  firebaseUid: string | null;
   hasFirebaseAdmin: boolean;
   serverAdminToken: string | null;
   settings: StoreSettings;
@@ -52,6 +60,7 @@ type AdminTab = 'pdv' | 'dashboard' | 'products' | 'delivery' | 'site';
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
   userEmail,
+  firebaseUid,
   hasFirebaseAdmin,
   serverAdminToken,
   settings,
@@ -74,6 +83,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   );
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [syncingDb, setSyncingDb] = useState(false);
+  const [delegateUid, setDelegateUid] = useState('');
+  const [authorizingUid, setAuthorizingUid] = useState(false);
 
   const getAuthToken = useCallback(async (): Promise<string | null> => {
     if (serverAdminToken) return serverAdminToken;
@@ -89,6 +100,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       products?: Product[];
       neighborhoods?: Neighborhood[];
     }) => {
+      writeLocalStoreOverrides(patch);
       const token = await getAuthToken();
       if (!token) return;
       await fetch('/api/admin/storefront', {
@@ -98,7 +110,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(patch),
-      });
+      }).catch(() => {});
     },
     [getAuthToken]
   );
@@ -120,23 +132,47 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         const [ordersRes, sfRes] = await Promise.all([
           fetch('/api/admin/orders', {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
-          }),
-          fetch('/api/storefront'),
+          }).catch(() => null),
+          fetch('/api/storefront').catch(() => null),
         ]);
-        if (ordersRes.ok) {
+
+        const localOrders = readLocalAdminOrders();
+        if (ordersRes && ordersRes.ok && isJsonResponse(ordersRes)) {
           const ordData = (await ordersRes.json()) as { orders?: Order[] };
-          setOrders(ordData.orders || []);
+          const serverOrders = ordData.orders || [];
+          setOrders(serverOrders.length > 0 ? serverOrders : localOrders);
+        } else {
+          setOrders(localOrders);
         }
-        if (sfRes.ok) {
+
+        const localOverrides = readLocalStoreOverrides();
+        if (sfRes && sfRes.ok && isJsonResponse(sfRes)) {
           const sfData = (await sfRes.json()) as {
             products?: Product[] | null;
             neighborhoods?: Neighborhood[] | null;
           };
           if (sfData.products && sfData.products.length > 0) {
             setAdminProducts(sfData.products);
+          } else if (localOverrides.products && localOverrides.products.length > 0) {
+            setAdminProducts(localOverrides.products);
           }
           if (sfData.neighborhoods && sfData.neighborhoods.length > 0) {
             setAdminNeighborhoods(sfData.neighborhoods);
+          } else if (
+            localOverrides.neighborhoods &&
+            localOverrides.neighborhoods.length > 0
+          ) {
+            setAdminNeighborhoods(localOverrides.neighborhoods);
+          }
+        } else {
+          if (localOverrides.products && localOverrides.products.length > 0) {
+            setAdminProducts(localOverrides.products);
+          }
+          if (
+            localOverrides.neighborhoods &&
+            localOverrides.neighborhoods.length > 0
+          ) {
+            setAdminNeighborhoods(localOverrides.neighborhoods);
           }
         }
       }
@@ -251,6 +287,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         )}
 
+        {/* Informational Banner for Vercel Static Operator (admin@x.com before UID cloud linking) */}
+        {!hasFirebaseAdmin && firebaseUid && (
+          <div className="mb-6 flex flex-col items-start justify-between gap-3 rounded-xl border border-[#2E2824] bg-[#1A1715] p-3.5 text-xs text-[#C8BEB6] sm:flex-row sm:items-center print:hidden">
+            <div>
+              <p className="font-semibold text-white">
+                Modo Operador PDV ativo ({userEmail})
+              </p>
+              <p className="mt-0.5 text-[#A89F97]">
+                Para sincronizar pedidos e alterações na nuvem Firebase entre vários dispositivos, peça ao proprietário para autorizar seu UID na aba Site & Redes:{' '}
+                <code className="rounded bg-[#12100E] px-1.5 py-0.5 font-mono text-[11px] text-[#FF6B00]">
+                  {firebaseUid}
+                </code>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(firebaseUid).catch(() => {});
+                onNotify('UID copiado!', firebaseUid, 'info');
+              }}
+              className="rounded-lg border border-[#342D28] bg-[#241F1C] px-3 py-1.5 text-xs font-semibold text-white hover:border-[#FF6B00] whitespace-nowrap shrink-0"
+            >
+              Copiar UID
+            </button>
+          </div>
+        )}
+
         {/* Navigation Tabs */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#2A2420] pb-4 print:hidden">
           <div className="flex flex-wrap gap-1.5">
@@ -353,26 +416,72 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         )}
 
         {activeTab === 'site' && (
-          <AdminSettings
-            mode="site"
-            settings={settings}
-            neighborhoods={adminNeighborhoods}
-            hasFirebaseAdmin={hasFirebaseAdmin}
-            getAuthToken={getAuthToken}
-            onSaveSettingsFallback={async (nextSettings) => {
-              await persistServerStorefront({ settings: nextSettings });
-            }}
-            onSaveNeighborhoodsFallback={async (nextNeighborhoods) => {
-              setAdminNeighborhoods(nextNeighborhoods);
-              await persistServerStorefront({ neighborhoods: nextNeighborhoods });
-              await onCatalogSynced();
-            }}
-            onSettingsSaved={onSettingsUpdated}
-            onNeighborhoodsChanged={async () => {
-              await Promise.all([loadAdminData(), onCatalogSynced()]);
-            }}
-            onNotify={onNotify}
-          />
+          <div className="space-y-6">
+            <AdminSettings
+              mode="site"
+              settings={settings}
+              neighborhoods={adminNeighborhoods}
+              hasFirebaseAdmin={hasFirebaseAdmin}
+              getAuthToken={getAuthToken}
+              onSaveSettingsFallback={async (nextSettings) => {
+                await persistServerStorefront({ settings: nextSettings });
+              }}
+              onSaveNeighborhoodsFallback={async (nextNeighborhoods) => {
+                setAdminNeighborhoods(nextNeighborhoods);
+                await persistServerStorefront({ neighborhoods: nextNeighborhoods });
+                await onCatalogSynced();
+              }}
+              onSettingsSaved={onSettingsUpdated}
+              onNeighborhoodsChanged={async () => {
+                await Promise.all([loadAdminData(), onCatalogSynced()]);
+              }}
+              onNotify={onNotify}
+            />
+
+            {hasFirebaseAdmin && userEmail?.toLowerCase() === 'jonasweb2rj@gmail.com' && (
+              <div className="rounded-xl border border-[#2E2824] bg-[#1A1715] p-5 space-y-3">
+                <h3 className="font-display text-base font-bold text-white">
+                  Autorizar Operador na Nuvem Firebase (admin@x.com)
+                </h3>
+                <p className="text-xs text-[#A89F97]">
+                  Cole o UID exibido ao entrar com admin@x.com para liberar escrita compartilhada no Firestore em qualquer navegador.
+                </p>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!delegateUid.trim()) return;
+                    setAuthorizingUid(true);
+                    try {
+                      await authorizeAdminUid(delegateUid.trim(), 'admin@x.com');
+                      setDelegateUid('');
+                      onNotify('Operador autorizado na nuvem!', 'admin@x.com agora tem acesso completo ao Firestore.', 'success');
+                    } catch {
+                      onNotify('Não foi possível autorizar o UID', undefined, 'error');
+                    } finally {
+                      setAuthorizingUid(false);
+                    }
+                  }}
+                  className="flex flex-col gap-2 sm:flex-row"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={delegateUid}
+                    onChange={(e) => setDelegateUid(e.target.value)}
+                    placeholder="Cole aqui o UID do usuário admin@x.com"
+                    className="flex-1 rounded-lg border border-[#2E2824] bg-[#12100E] px-3 py-2 font-mono text-xs text-white focus:border-[#FF6B00] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={authorizingUid}
+                    className="rounded-lg bg-[#FF6B00] px-4 py-2 text-xs font-bold text-white hover:bg-[#e86100] disabled:opacity-60"
+                  >
+                    {authorizingUid ? 'Autorizando...' : 'Autorizar UID no Firestore'}
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
         )}
       </div>
     </div>

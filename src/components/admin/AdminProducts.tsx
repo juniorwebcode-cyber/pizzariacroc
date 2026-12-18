@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { removeProduct, upsertProduct } from '@/src/lib/firestoreService';
 import { formatBRL } from '@/src/lib/format';
+import { isJsonResponse } from '@/src/lib/localStoreFallback';
 import type { Product, ProductCategory } from '@/src/types/store';
 
 interface AdminProductsProps {
@@ -94,7 +95,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
         },
         body: JSON.stringify({ filename: file.name, dataUrl }),
       });
-      if (!res.ok) throw new Error('Falha no upload');
+      if (!res.ok || !isJsonResponse(res)) throw new Error('Falha no upload');
       const data = (await res.json()) as { url: string };
       setEditing({ ...editing, imageUrl: data.url });
       onNotify('Imagem enviada!', 'URL salva no produto.', 'success');

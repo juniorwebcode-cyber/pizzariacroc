@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { updateOrderStatusAdmin } from '@/src/lib/firestoreService';
 import { formatBRL, toMillis } from '@/src/lib/format';
+import { isJsonResponse, updateLocalAdminOrderStatus } from '@/src/lib/localStoreFallback';
 import type { Order, OrderStatus } from '@/src/types/store';
 
 interface AdminDashboardProps {
@@ -130,15 +131,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (hasFirebaseAdmin) {
         await updateOrderStatusAdmin(orderId, nextStatus);
       } else {
+        updateLocalAdminOrderStatus(orderId, nextStatus);
         const token = await getAuthToken();
-        await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}`, {
+        const res = await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}`, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify({ status: nextStatus }),
-        });
+        }).catch(() => null);
+        if (res && isJsonResponse(res) && !res.ok) {
+          throw new Error('Falha no servidor');
+        }
       }
       onStatusUpdated(orderId, nextStatus);
       onNotify('Status atualizado', STATUS_LABELS[nextStatus], 'success');

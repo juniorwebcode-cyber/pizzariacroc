@@ -33,7 +33,10 @@ export const AdminGate: React.FC<AdminGateProps> = ({
     let active = true;
     fetch('/api/admin/status')
       .then(async (res) => {
-        if (!res.ok) throw new Error('status unavailable');
+        const ct = res.headers.get('content-type') || '';
+        if (!res.ok || !ct.includes('application/json')) {
+          throw new Error('status unavailable');
+        }
         return (await res.json()) as { configured: boolean; email: string };
       })
       .then((data) => {
@@ -87,14 +90,19 @@ export const AdminGate: React.FC<AdminGateProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim(), password }),
       });
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) {
+        await signInWithEmailAndPassword(auth, email.trim(), password);
+        return;
+      }
       const data = (await res.json()) as { token?: string; email?: string; error?: string };
       if (!res.ok || !data.token) {
         setErrorMsg(data.error || 'Não foi possível concluir a configuração inicial.');
         return;
       }
       onServerLogin(data.token, data.email || email.trim());
-    } catch {
-      setErrorMsg('Falha de comunicação com o servidor.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Falha de comunicação com o servidor.');
     } finally {
       setBusy(false);
     }
@@ -112,40 +120,41 @@ export const AdminGate: React.FC<AdminGateProps> = ({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: email.trim(), password }),
         });
-        const data = (await res.json()) as {
-          token?: string;
-          email?: string;
-          error?: string;
-          needsSetup?: boolean;
-        };
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          const data = (await res.json()) as {
+            token?: string;
+            email?: string;
+            error?: string;
+            needsSetup?: boolean;
+          };
 
-        if (data.needsSetup) {
-          setNeedsSetup(true);
-          setErrorMsg(null);
-          return;
-        }
+          if (data.needsSetup) {
+            setNeedsSetup(true);
+            setErrorMsg(null);
+            return;
+          }
 
-        if (res.ok && data.token) {
-          // Optionally sync Firebase Email/Password session if enabled in Firebase Console
-          signInWithEmailAndPassword(auth, email.trim(), password).catch(() => {});
-          onServerLogin(data.token, data.email || email.trim());
-          return;
-        }
+          if (res.ok && data.token) {
+            signInWithEmailAndPassword(auth, email.trim(), password).catch(() => {});
+            onServerLogin(data.token, data.email || email.trim());
+            return;
+          }
 
-        // If server rejected credentials, do not leak; report clean message
-        if (res.status === 401 || res.status === 400) {
-          setErrorMsg(data.error || 'E-mail ou senha incorretos.');
-          return;
+          if (res.status === 401 || res.status === 400) {
+            setErrorMsg(data.error || 'E-mail ou senha incorretos.');
+            return;
+          }
         }
       }
 
-      // Fallback to Firebase Auth when deployed on static-only hosting
+      // Firebase Auth (used on Vercel / static hosting)
       await signInWithEmailAndPassword(auth, email.trim(), password);
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/operation-not-allowed') {
         setErrorMsg(
-          'Para login direto sem servidor Node, ative E-mail/Senha em Authentication > Sign-in method no Console do Firebase ou use Entrar com Google.'
+          'Ative o provedor E-mail/Senha em Authentication > Sign-in method no Console do Firebase ou clique em "Entrar com Google".'
         );
       } else if (
         code === 'auth/invalid-credential' ||

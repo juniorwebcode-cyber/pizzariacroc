@@ -356,13 +356,44 @@ export async function syncDefaultCatalogToFirestore(): Promise<void> {
   }
 }
 
-export async function checkIsAdminUser(uid: string, email: string | null): Promise<boolean> {
-  if (!uid) return false;
-  if (email === 'jonasweb2rj@gmail.com') return true;
+export async function checkIsAdminUser(
+  uid: string,
+  email: string | null,
+  emailVerified: boolean
+): Promise<{ isPanelAllowed: boolean; hasFirestoreAccess: boolean }> {
+  if (!uid) return { isPanelAllowed: false, hasFirestoreAccess: false };
+  const normalizedEmail = (email || '').trim().toLowerCase();
+
+  if (normalizedEmail === 'jonasweb2rj@gmail.com' && emailVerified) {
+    return { isPanelAllowed: true, hasFirestoreAccess: true };
+  }
+
   try {
     const snap = await getDoc(doc(db, 'admins', uid));
-    return snap.exists() && snap.data()?.role === 'admin';
+    if (snap.exists() && snap.data()?.role === 'admin') {
+      return { isPanelAllowed: true, hasFirestoreAccess: true };
+    }
   } catch {
-    return false;
+    // Fall through to email-based panel check if admins doc is unreadable
+  }
+
+  if (normalizedEmail === 'admin@x.com') {
+    return { isPanelAllowed: true, hasFirestoreAccess: false };
+  }
+
+  return { isPanelAllowed: false, hasFirestoreAccess: false };
+}
+
+export async function authorizeAdminUid(uid: string, email: string): Promise<void> {
+  const cleanUid = uid.trim();
+  const path = `admins/${cleanUid}`;
+  try {
+    await setDoc(doc(db, 'admins', cleanUid), {
+      email: email.trim().toLowerCase(),
+      role: 'admin',
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }

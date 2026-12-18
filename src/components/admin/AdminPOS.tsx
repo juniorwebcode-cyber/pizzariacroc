@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { createOrderInFirestore } from '@/src/lib/firestoreService';
 import { formatBRL } from '@/src/lib/format';
+import { prependLocalAdminOrder } from '@/src/lib/localStoreFallback';
 import type {
   CartItem,
   Neighborhood,
@@ -237,6 +238,7 @@ export const AdminPOS: React.FC<AdminPOSProps> = ({
           createdAt: Date.now(),
           updatedAt: Date.now(),
         };
+        prependLocalAdminOrder(created);
       }
 
       fetch('/api/orders/mirror', {
