@@ -1,0 +1,6 @@
+{
+  "name": "PIZZAS CROC",
+  "description": "Delivery oficial da pizzaria PIZZAS CROC em Sobradinho-DF. Pizzas inteiras, meio a meio, bordas recheadas e bebidas geladas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

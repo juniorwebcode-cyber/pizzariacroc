@@ -1,0 +1,250 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'jonasweb2rj@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidStoreSettings(data) {
+      return data.keys().hasAll([
+        'name', 'shortName', 'address', 'openTime', 'closeTime',
+        'storeStatusMode', 'avgDeliveryMinutes', 'avgPickupMinutes', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'name', 'shortName', 'address', 'latitude', 'longitude',
+        'openTime', 'closeTime', 'storeStatusMode', 'statusOpenText', 'statusClosedText',
+        'avgDeliveryMinutes', 'avgPickupMinutes', 'logoUrl', 'bannerUrl',
+        'headerBgColor', 'primaryColor', 'accentColor', 'acceptedPaymentMethods',
+        'autoConfirmationMessage', 'instagramUrl', 'instagramActive',
+        'facebookUrl', 'facebookActive', 'whatsappNumber', 'whatsappActive',
+        'tiktokUrl', 'tiktokActive', 'showFloatingWhatsApp',
+        'seoTitle', 'seoDescription', 'updatedAt'
+      ]) &&
+      data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+      data.shortName is string && data.shortName.size() >= 2 && data.shortName.size() <= 20 &&
+      data.address is string && data.address.size() >= 5 && data.address.size() <= 200 &&
+      (!('latitude' in data) || data.latitude is number) &&
+      (!('longitude' in data) || data.longitude is number) &&
+      data.openTime is string && data.openTime.size() == 5 && data.openTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$') &&
+      data.closeTime is string && data.closeTime.size() == 5 && data.closeTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$') &&
+      data.storeStatusMode in ['auto', 'open', 'closed'] &&
+      (!('statusOpenText' in data) || (data.statusOpenText is string && data.statusOpenText.size() <= 40)) &&
+      (!('statusClosedText' in data) || (data.statusClosedText is string && data.statusClosedText.size() <= 40)) &&
+      data.avgDeliveryMinutes is number && data.avgDeliveryMinutes >= 5 && data.avgDeliveryMinutes <= 240 &&
+      data.avgPickupMinutes is number && data.avgPickupMinutes >= 5 && data.avgPickupMinutes <= 180 &&
+      (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 500)) &&
+      (!('bannerUrl' in data) || (data.bannerUrl is string && data.bannerUrl.size() <= 500)) &&
+      (!('headerBgColor' in data) || (data.headerBgColor is string && data.headerBgColor.size() == 7 && data.headerBgColor.matches('^#[0-9A-Fa-f]{6}$'))) &&
+      (!('primaryColor' in data) || (data.primaryColor is string && data.primaryColor.size() == 7 && data.primaryColor.matches('^#[0-9A-Fa-f]{6}$'))) &&
+      (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() == 7 && data.accentColor.matches('^#[0-9A-Fa-f]{6}$'))) &&
+      (!('acceptedPaymentMethods' in data) || (data.acceptedPaymentMethods is list && data.acceptedPaymentMethods.size() >= 1 && data.acceptedPaymentMethods.size() <= 6 && data.acceptedPaymentMethods[0] is string)) &&
+      (!('autoConfirmationMessage' in data) || (data.autoConfirmationMessage is string && data.autoConfirmationMessage.size() <= 300)) &&
+      (!('instagramUrl' in data) || (data.instagramUrl is string && data.instagramUrl.size() <= 300)) &&
+      (!('instagramActive' in data) || data.instagramActive is bool) &&
+      (!('facebookUrl' in data) || (data.facebookUrl is string && data.facebookUrl.size() <= 300)) &&
+      (!('facebookActive' in data) || data.facebookActive is bool) &&
+      (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 30)) &&
+      (!('whatsappActive' in data) || data.whatsappActive is bool) &&
+      (!('tiktokUrl' in data) || (data.tiktokUrl is string && data.tiktokUrl.size() <= 300)) &&
+      (!('tiktokActive' in data) || data.tiktokActive is bool) &&
+      (!('showFloatingWhatsApp' in data) || data.showFloatingWhatsApp is bool) &&
+      (!('seoTitle' in data) || (data.seoTitle is string && data.seoTitle.size() <= 100)) &&
+      (!('seoDescription' in data) || (data.seoDescription is string && data.seoDescription.size() <= 240)) &&
+      data.updatedAt == request.time;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['name', 'category', 'price', 'active', 'sortOrder', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'name', 'description', 'category', 'subcategory', 'price',
+        'imageUrl', 'active', 'stockEnabled', 'stockQty', 'sortOrder',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+      (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+      data.category in ['pizza_flavor', 'pizza_crust', 'pizza_topping', 'beverage'] &&
+      (!('subcategory' in data) || (data.subcategory is string && data.subcategory.size() <= 40)) &&
+      data.price is number && data.price >= 0 && data.price <= 5000 &&
+      (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+      data.active is bool &&
+      (!('stockEnabled' in data) || data.stockEnabled is bool) &&
+      (!('stockQty' in data) || (data.stockQty is number && data.stockQty >= 0 && data.stockQty <= 10000)) &&
+      data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt == request.time;
+    }
+
+    function isValidNeighborhood(data) {
+      return data.keys().hasAll(['name', 'fee', 'active', 'updatedAt']) &&
+      data.keys().hasOnly(['name', 'fee', 'active', 'estimatedMinutes', 'updatedAt']) &&
+      data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+      data.fee is number && data.fee >= 0 && data.fee <= 500 &&
+      data.active is bool &&
+      (!('estimatedMinutes' in data) || (data.estimatedMinutes is number && data.estimatedMinutes >= 5 && data.estimatedMinutes <= 240)) &&
+      data.updatedAt == request.time;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+        'orderNumber', 'customerName', 'customerPhone', 'deliveryType',
+        'paymentMethod', 'items', 'subtotal', 'deliveryFee', 'total',
+        'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'orderNumber', 'customerUid', 'customerName', 'customerPhone',
+        'deliveryType', 'neighborhoodId', 'neighborhoodName',
+        'addressStreet', 'addressNumber', 'addressComplement',
+        'paymentMethod', 'changeFor', 'items', 'subtotal', 'deliveryFee',
+        'total', 'notes', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.orderNumber is string && data.orderNumber.size() >= 3 && data.orderNumber.size() <= 30 &&
+      (!('customerUid' in data) || (data.customerUid == null || (data.customerUid is string && data.customerUid.size() <= 128))) &&
+      data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+      data.customerPhone is string && data.customerPhone.size() >= 8 && data.customerPhone.size() <= 30 &&
+      data.deliveryType in ['delivery', 'pickup'] &&
+      (!('neighborhoodId' in data) || (data.neighborhoodId is string && data.neighborhoodId.size() <= 128)) &&
+      (!('neighborhoodName' in data) || (data.neighborhoodName is string && data.neighborhoodName.size() <= 100)) &&
+      (!('addressStreet' in data) || (data.addressStreet is string && data.addressStreet.size() <= 200)) &&
+      (!('addressNumber' in data) || (data.addressNumber is string && data.addressNumber.size() <= 30)) &&
+      (!('addressComplement' in data) || (data.addressComplement is string && data.addressComplement.size() <= 120)) &&
+      data.paymentMethod in ['PIX', 'Cartão de Crédito', 'Cartão de Débito', 'Dinheiro'] &&
+      (!('changeFor' in data) || (data.changeFor == null || (data.changeFor is number && data.changeFor >= 0 && data.changeFor <= 10000))) &&
+      data.items is list && data.items.size() >= 1 && data.items.size() <= 30 && data.items[0] is map &&
+      data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 50000 &&
+      data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 500 &&
+      data.total is number && data.total >= 0 && data.total <= 50500 &&
+      (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
+      data.status in ['pending', 'preparing', 'delivering', 'completed', 'cancelled'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt == request.time;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+      data.keys().hasOnly(['email', 'role', 'createdAt']) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+      data.role == 'admin' &&
+      data.createdAt == request.time;
+    }
+
+    // --- Collection Rules ---
+
+    // Storefront Settings (no PII)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'store';
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(settingId) && settingId == 'store' && isValidStoreSettings(incoming());
+      allow update: if isAdmin() && isValidId(settingId) && settingId == 'store' && isValidStoreSettings(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'shortName', 'address', 'latitude', 'longitude',
+          'openTime', 'closeTime', 'storeStatusMode', 'statusOpenText', 'statusClosedText',
+          'avgDeliveryMinutes', 'avgPickupMinutes', 'logoUrl', 'bannerUrl',
+          'headerBgColor', 'primaryColor', 'accentColor', 'acceptedPaymentMethods',
+          'autoConfirmationMessage', 'instagramUrl', 'instagramActive',
+          'facebookUrl', 'facebookActive', 'whatsappNumber', 'whatsappActive',
+          'tiktokUrl', 'tiktokActive', 'showFloatingWhatsApp',
+          'seoTitle', 'seoDescription', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Menu Products (Flavors, Crusts, Toppings, Beverages)
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+      allow create: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'category', 'subcategory', 'price',
+          'imageUrl', 'active', 'stockEnabled', 'stockQty', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // Delivery Neighborhoods & Fees
+    match /neighborhoods/{neighborhoodId} {
+      allow get: if isValidId(neighborhoodId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+      allow create: if isAdmin() && isValidId(neighborhoodId) && isValidNeighborhood(incoming());
+      allow update: if isAdmin() && isValidId(neighborhoodId) && isValidNeighborhood(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'fee', 'active', 'estimatedMinutes', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(neighborhoodId);
+    }
+
+    // Customer Orders (PII Isolated)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() ||
+        (isVerifiedUser() && 'customerUid' in existing() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && 'customerUid' in existing() && existing().customerUid == request.auth.uid
+      );
+      allow create: if isValidId(orderId) && isValidOrder(incoming()) &&
+        incoming().createdAt == request.time &&
+        (incoming().status == 'pending' || isAdmin()) &&
+        (
+          (!('customerUid' in incoming()) || incoming().customerUid == null) ||
+          (isVerifiedUser() && incoming().customerUid == request.auth.uid)
+        );
+      allow update: if isAdmin() && isValidId(orderId) && isValidOrder(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'notes']);
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // Admin Users Registry (Bootstrapped owner only can manage)
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && (
+        request.auth.uid == adminId ||
+        request.auth.token.email == 'jonasweb2rj@gmail.com'
+      );
+      allow list: if isVerifiedUser() && request.auth.token.email == 'jonasweb2rj@gmail.com';
+      allow create: if isVerifiedUser() &&
+        request.auth.token.email == 'jonasweb2rj@gmail.com' &&
+        isValidId(adminId) &&
+        isValidAdminUser(incoming());
+      allow update: if isVerifiedUser() &&
+        request.auth.token.email == 'jonasweb2rj@gmail.com' &&
+        isValidId(adminId) &&
+        isValidAdminUser(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']);
+      allow delete: if isVerifiedUser() &&
+        request.auth.token.email == 'jonasweb2rj@gmail.com' &&
+        isValidId(adminId);
+    }
+  }
+}

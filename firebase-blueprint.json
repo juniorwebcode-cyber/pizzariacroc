@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Configuracoes gerais, entrega, horario, aparencia e redes sociais da pizzaria.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "shortName": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "address": { "type": "string", "minLength": 5, "maxLength": 200 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "openTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$", "maxLength": 5 },
+        "closeTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$", "maxLength": 5 },
+        "storeStatusMode": { "type": "string", "enum": ["auto", "open", "closed"] },
+        "statusOpenText": { "type": "string", "maxLength": 40 },
+        "statusClosedText": { "type": "string", "maxLength": 40 },
+        "avgDeliveryMinutes": { "type": "number" },
+        "avgPickupMinutes": { "type": "number" },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "bannerUrl": { "type": "string", "maxLength": 500 },
+        "headerBgColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "maxLength": 7 },
+        "primaryColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "maxLength": 7 },
+        "accentColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "maxLength": 7 },
+        "acceptedPaymentMethods": { "type": "array" },
+        "autoConfirmationMessage": { "type": "string", "maxLength": 300 },
+        "instagramUrl": { "type": "string", "maxLength": 300 },
+        "instagramActive": { "type": "boolean" },
+        "facebookUrl": { "type": "string", "maxLength": 300 },
+        "facebookActive": { "type": "boolean" },
+        "whatsappNumber": { "type": "string", "maxLength": 30 },
+        "whatsappActive": { "type": "boolean" },
+        "tiktokUrl": { "type": "string", "maxLength": 300 },
+        "tiktokActive": { "type": "boolean" },
+        "showFloatingWhatsApp": { "type": "boolean" },
+        "seoTitle": { "type": "string", "maxLength": 100 },
+        "seoDescription": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "shortName",
+        "address",
+        "openTime",
+        "closeTime",
+        "storeStatusMode",
+        "avgDeliveryMinutes",
+        "avgPickupMinutes",
+        "updatedAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Item do cardapio (sabor de pizza, borda, complemento ou bebida).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 400 },
+        "category": { "type": "string", "enum": ["pizza_flavor", "pizza_crust", "pizza_topping", "beverage"] },
+        "subcategory": { "type": "string", "maxLength": 40 },
+        "price": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "active": { "type": "boolean" },
+        "stockEnabled": { "type": "boolean" },
+        "stockQty": { "type": "number" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "price", "active", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Neighborhood": {
+      "title": "Neighborhood",
+      "description": "Bairro ou condominio atendido com taxa de entrega.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "fee": { "type": "number" },
+        "active": { "type": "boolean" },
+        "estimatedMinutes": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "fee", "active", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Pedido realizado pelo cliente.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "maxLength": 30 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "customerPhone": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "deliveryType": { "type": "string", "enum": ["delivery", "pickup"] },
+        "neighborhoodId": { "type": "string", "maxLength": 128 },
+        "neighborhoodName": { "type": "string", "maxLength": 100 },
+        "addressStreet": { "type": "string", "maxLength": 200 },
+        "addressNumber": { "type": "string", "maxLength": 30 },
+        "addressComplement": { "type": "string", "maxLength": 120 },
+        "paymentMethod": { "type": "string", "enum": ["PIX", "Cartão de Crédito", "Cartão de Débito", "Dinheiro"] },
+        "changeFor": { "type": "number" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "total": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "preparing", "delivering", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderNumber",
+        "customerName",
+        "customerPhone",
+        "deliveryType",
+        "paymentMethod",
+        "items",
+        "subtotal",
+        "deliveryFee",
+        "total",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Registro de administrador autorizado.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 150 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Configuracoes globais da loja (documento principal: store)."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catalogo completo de sabores, bordas, adicionais e bebidas."
+    },
+    "/neighborhoods/{neighborhoodId}": {
+      "schema": { "$ref": "#/entities/Neighborhood" },
+      "description": "Bairros de entrega em Sobradinho e condominios com taxas configuraveis."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Pedidos de delivery e retirada realizados pelos clientes."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Lista de administradores autorizados por UID."
+    }
+  }
+}
